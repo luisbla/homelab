@@ -593,3 +593,13 @@ h3 {
     font-size: 28px;
   }
 }
+
+.tag3d {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--bg);
+  font: 500 12px/1.5 var(--f-body);
+  white-space: nowrap;
+}
