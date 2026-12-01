@@ -603,3 +603,8 @@ h3 {
   font: 500 12px/1.5 var(--f-body);
   white-space: nowrap;
 }
+
+.catalog .no-room {
+  font-family: var(--f-body);
+  color: var(--warn);
+}

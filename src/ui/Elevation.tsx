@@ -125,6 +125,11 @@ export function Elevation({ rack, result }: { rack: Rack; result: SimResult }) {
                 {d.power.maxW !== d.power.idleW ? `–${nf(d.power.maxW)}` : ''} W
                 {d.power.idleKind === 'parcial' ? ' (parcial)' : d.power.maxKind === 'cota' ? ' (máx. = cota)' : ''}
               </span>
+              {unitsFor(d) > free && (
+                <span className="no-room">
+                  No cabe: ocupa {unitsFor(d)}U y {free === 0 ? 'el rack está lleno' : `quedan ${free}U`}. Quita algo o cambia de rack.
+                </span>
+              )}
             </div>
             <button disabled={unitsFor(d) > free} onClick={() => add(d.id)} aria-label={`Añadir ${d.name}`}>
               Añadir
