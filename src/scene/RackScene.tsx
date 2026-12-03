@@ -5,7 +5,7 @@ import type { Rack } from '../data/types';
 import { U_MM, type DeviceResult, type SimResult, type SlotResult } from '../sim/model';
 import { useStore } from '../store';
 import { Cables, Desk, PowerStrip, RACK_Y } from './Bench';
-import { Dell, Fan, MacMini, Nas, Pi, Switch } from './Devices';
+import { Dell, ExternalDisk, Fan, MacMini, Nas, Pi, PiCase, Switch, UsbHub } from './Devices';
 import { Frame, POST, S, Shelf } from './Frame';
 
 const COLD = new THREE.Color('#3b82c4');
@@ -23,7 +23,8 @@ function Body({ r }: { r: DeviceResult }) {
   const size = { w: d.dims.w * S, h: d.dims.h * S, d: d.dims.d * S };
   if (d.kind === 'nas') return <Nas {...size} on={r.live} />;
   if (d.kind === 'switch') return <Switch {...size} on={r.live} />;
-  if (d.kind === 'sbc') return <Pi {...size} on={r.live} />;
+  if (d.kind === 'sbc') return d.id.endsWith('-caja') ? <PiCase {...size} on={r.live} /> : <Pi {...size} on={r.live} />;
+  if (d.kind === 'usb') return d.id.startsWith('intenso') ? <ExternalDisk {...size} on={r.live} /> : <UsbHub {...size} on={r.live} />;
   return d.id.startsWith('mac') ? <MacMini {...size} on={r.live} /> : <Dell {...size} on={r.live} />;
 }
 
@@ -54,7 +55,7 @@ function DeviceMesh({ r, rack, lift, bad }: { r: DeviceResult; rack: Rack; lift:
           <Edges color={selected ? '#f5a524' : '#e5484d'} lineWidth={2.5} />
         </mesh>
       )}
-      {!r.plugged && !selected && (
+      {!r.plugged && !d.busPowered && !selected && (
         <Html position={[0, h / 2 + 0.12, dp / 2]} center zIndexRange={[4, 0]} style={{ pointerEvents: 'none' }}>
           <span className="badge3d">sin enchufar</span>
         </Html>
@@ -63,7 +64,7 @@ function DeviceMesh({ r, rack, lift, bad }: { r: DeviceResult; rack: Rack; lift:
         <Html position={[0, h / 2 + 0.3, dp / 2]} center zIndexRange={[6, 0]}>
           <div className="bar3d">
             <b>{d.name}</b>
-            <button onClick={() => togglePlug(r.uid)}>{r.plugged ? 'Desenchufar' : 'Enchufar'}</button>
+            {!d.busPowered && <button onClick={() => togglePlug(r.uid)}>{r.plugged ? 'Desenchufar' : 'Enchufar'}</button>}
             <button className="danger" onClick={() => removeDevice(r.uid)}>
               Quitar
             </button>

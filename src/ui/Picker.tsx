@@ -14,7 +14,7 @@ function blocked(d: Device, rack: Rack, result: SimResult, slotUid: string | nul
     return u > free ? `Ocupa ${u}U y quedan ${free}U libres.` : null;
   }
   const slot = result.slots.find((s) => s.uid === slotUid);
-  if (!slot) return 'Elige una bandeja.';
+  if (!slot || slot.kind !== 'shelf') return 'Elige una bandeja.';
   const after = [...slot.devices.map((x) => x.device), d];
   if (fitOf(shelfWidthMm(after), rack) === 'no') return `No cabe de ancho: ${nf(shelfWidthMm(after), 0)} mm en ${rack.innerW} mm.`;
   const grow = shelfUnits(after) - slot.u;

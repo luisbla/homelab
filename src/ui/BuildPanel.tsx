@@ -12,16 +12,16 @@ function SlotRow({ slot, rack, isTop, isBottom, aboveFloor }: { slot: SlotResult
       <span className="slot-u">{slot.u === 1 ? `${uTo}U` : `${slot.uStart + 1}–${uTo}U`}</span>
       <div className="slot-body">
         <div className="slot-top">
-          <span className="slot-kind">{slot.kind === 'shelf' ? 'Bandeja' : 'En la base'}</span>
-          {slot.kind === 'shelf' && (
+          <span className="slot-kind">{slot.kind === 'shelf' ? 'Bandeja' : slot.kind === 'gap' ? 'U vacía' : 'En la base'}</span>
+          {slot.kind !== 'floor' && (
             <span className="slot-tools">
-              <button className="icon" aria-label="Subir bandeja" disabled={isTop} onClick={() => s.moveSlot(slot.uid, 1)}>
+              <button className="icon" aria-label="Subir" disabled={isTop} onClick={() => s.moveSlot(slot.uid, 1)}>
                 ↑
               </button>
-              <button className="icon" aria-label="Bajar bandeja" disabled={isBottom || aboveFloor} onClick={() => s.moveSlot(slot.uid, -1)}>
+              <button className="icon" aria-label="Bajar" disabled={isBottom || aboveFloor} onClick={() => s.moveSlot(slot.uid, -1)}>
                 ↓
               </button>
-              <button className="icon danger" aria-label="Quitar bandeja" onClick={() => s.removeSlot(slot.uid)}>
+              <button className="icon danger" aria-label={slot.kind === 'gap' ? 'Quitar U vacía' : 'Quitar bandeja'} onClick={() => s.removeSlot(slot.uid)}>
                 ✕
               </button>
             </span>
@@ -30,7 +30,7 @@ function SlotRow({ slot, rack, isTop, isBottom, aboveFloor }: { slot: SlotResult
         <div className="chips">
           {slot.devices.map((d) => (
             <button key={d.uid} className={`dev ${s.selected === d.uid ? 'is-sel' : ''}`} aria-pressed={s.selected === d.uid} onClick={() => s.select(s.selected === d.uid ? null : d.uid)}>
-              <i className={d.live ? 'on' : d.plugged ? 'off' : 'unplugged'} aria-hidden="true" />
+              <i className={d.live ? 'on' : d.plugged || d.device.busPowered ? 'off' : 'unplugged'} aria-hidden="true" />
               {d.device.name}
               <small>{nf(d.powerW)} W</small>
             </button>
@@ -90,6 +90,9 @@ export function BuildPanel({ rack, result }: { rack: Rack; result: SimResult }) 
       <div className="build-actions">
         <button disabled={free < 1} onClick={s.addShelf}>
           + Bandeja
+        </button>
+        <button disabled={free < 1} onClick={s.addGap}>
+          + U vacía
         </button>
         <button disabled={hasFloor} onClick={() => s.ui({ picker: { floor: true } })}>
           + NAS en la base

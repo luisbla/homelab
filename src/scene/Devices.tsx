@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import { dellFront, nasFront, switchFront } from './textures';
+import { dellFront, diamond, nasFront, switchFront, switchRear, ventLid } from './textures';
 
 /** Medidas ya en unidades de escena (1 = 100 mm). */
 export interface Size {
@@ -68,7 +68,7 @@ export function Dell({ w, h, d, on }: Size & { on: boolean }) {
   );
 }
 
-/** Switch metálico de 5 bocas con LED de enlace que parpadean. */
+/** Switch metálico de 5 bocas. Va con los puertos hacia atrás, como se monta para llevar los cables por detrás. */
 export function Switch({ w, h, d, on }: Size & { on: boolean }) {
   const map = switchFront();
   const mats = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
@@ -85,8 +85,17 @@ export function Switch({ w, h, d, on }: Size & { on: boolean }) {
   });
   const fw = w - 0.03;
   const fh = h - 0.03;
+  const rear = switchRear();
   return (
-    <group>
+    <group rotation={[0, Math.PI, 0]}>
+      <mesh position={[0, 0, -d / 2 - 0.002]} rotation={[0, Math.PI, 0]}>
+        <planeGeometry args={[fw, fh]} />
+        <meshStandardMaterial map={rear} metalness={0.5} roughness={0.5} />
+      </mesh>
+      <mesh position={[(0.5 - 150 / 1024) * fw, (0.5 - 136 / 256) * fh, -d / 2 - 0.004]} rotation={[0, Math.PI, 0]}>
+        <circleGeometry args={[0.014, 16]} />
+        <meshBasicMaterial color={on ? '#5cf08a' : '#24272c'} toneMapped={false} />
+      </mesh>
       <RoundedBox args={[w, h, d]} radius={0.012} smoothness={3}>
         <meshStandardMaterial color="#22252a" metalness={0.8} roughness={0.45} />
       </RoundedBox>
@@ -263,6 +272,79 @@ export function Fan({ position, rpm }: { position: [number, number, number]; rpm
           <meshStandardMaterial color="#6d3b2b" roughness={0.5} />
         </mesh>
       </group>
+    </group>
+  );
+}
+
+/** Raspberry Pi dentro de una caja de plástico con tapa ranurada. */
+export function PiCase({ w, h, d, on }: Size & { on: boolean }) {
+  const lid = ventLid();
+  return (
+    <group>
+      <RoundedBox args={[w, h, d]} radius={0.035} smoothness={4}>
+        <meshStandardMaterial color="#1b1c1f" roughness={0.75} metalness={0.05} />
+      </RoundedBox>
+      <mesh position={[0, h / 2 + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[w - 0.09, d - 0.09]} />
+        <meshStandardMaterial map={lid} roughness={0.8} />
+      </mesh>
+      {/* junta entre las dos mitades de la caja */}
+      <mesh position={[0, -h * 0.12, 0]}>
+        <boxGeometry args={[w + 0.004, 0.008, d + 0.004]} />
+        <meshStandardMaterial color="#0b0b0c" roughness={0.9} />
+      </mesh>
+      <Led position={[-w / 2 + 0.07, -h * 0.28, d / 2 + 0.003]} r={0.008} color="#ff4d3d" on={on} />
+    </group>
+  );
+}
+
+/** Disco externo de 2,5″ con tapa en relieve y etiqueta. */
+export function ExternalDisk({ w, h, d, on }: Size & { on: boolean }) {
+  const top = diamond();
+  return (
+    <group>
+      <RoundedBox args={[w, h, d]} radius={0.02} smoothness={4}>
+        <meshStandardMaterial color="#18191c" roughness={0.7} />
+      </RoundedBox>
+      <mesh position={[0, h / 2 + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[w - 0.06, d - 0.06]} />
+        <meshStandardMaterial map={top} roughness={0.75} />
+      </mesh>
+      <mesh position={[0, h / 2 + 0.003, d / 2 - 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[w * 0.72, 0.14]} />
+        <meshStandardMaterial color="#e9eaec" roughness={0.6} />
+      </mesh>
+      <Led position={[0, 0, d / 2 + 0.003]} r={0.008} color="#5cf08a" on={on} />
+    </group>
+  );
+}
+
+/** Hub USB de cuatro puertos en fila, cada uno con su botón y su LED. */
+export function UsbHub({ w, h, d, on }: Size & { on: boolean }) {
+  return (
+    <group>
+      <RoundedBox args={[w, h, d]} radius={0.03} smoothness={4}>
+        <meshStandardMaterial color="#141518" roughness={0.55} />
+      </RoundedBox>
+      {[0, 1, 2, 3].map((i) => {
+        const z = d / 2 - 0.16 - i * ((d - 0.3) / 3);
+        return (
+          <group key={i} position={[0, h / 2 + 0.002, z]} rotation={[-Math.PI / 2, 0, 0]}>
+            <mesh position={[-w * 0.14, 0, 0]}>
+              <planeGeometry args={[w * 0.34, 0.07]} />
+              <meshBasicMaterial color="#1f4f9c" />
+            </mesh>
+            <mesh position={[w * 0.24, 0, 0.001]}>
+              <circleGeometry args={[0.035, 20]} />
+              <meshStandardMaterial color="#2a2c31" roughness={0.5} />
+            </mesh>
+            <mesh position={[w * 0.24, 0, 0.002]}>
+              <circleGeometry args={[0.012, 12]} />
+              <meshBasicMaterial color={on ? '#4aa3ff' : '#1a2535'} toneMapped={false} />
+            </mesh>
+          </group>
+        );
+      })}
     </group>
   );
 }

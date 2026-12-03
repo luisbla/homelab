@@ -21,7 +21,7 @@ export interface Price {
   note?: string;
 }
 
-export type DeviceKind = 'minipc' | 'switch' | 'sbc' | 'nas';
+export type DeviceKind = 'minipc' | 'switch' | 'sbc' | 'nas' | 'usb';
 export type PartForm = 'sodimm' | 'dimm' | '3.5' | '2.5';
 
 export interface Part {
@@ -63,6 +63,8 @@ export interface Device {
   noise: { idleDb: number | null; loadDb: number | null; fanless: boolean; partsOnly?: boolean; note: string };
   /** Temperatura ambiente máxima de operación publicada (°C). */
   maxAmbientC: number | null;
+  /** true = se alimenta por USB de otro equipo: no ocupa enchufe en la regleta. */
+  busPowered?: boolean;
   price: Price | null;
   bays?: Bays;
   /** Componentes con los que llega; van incluidos en el precio del equipo salvo que se indique. */

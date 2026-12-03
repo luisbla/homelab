@@ -17,7 +17,7 @@ export interface Placed {
   parts: PlacedPart[];
 }
 
-export type Slot = { uid: string; kind: 'shelf'; items: Placed[] } | { uid: string; kind: 'floor'; item: Placed };
+export type Slot = { uid: string; kind: 'shelf'; items: Placed[] } | { uid: string; kind: 'floor'; item: Placed } | { uid: string; kind: 'gap' };
 
 interface Build {
   rackId: string;
@@ -50,6 +50,7 @@ interface State extends Build {
   ui: (patch: Partial<Pick<State, 'picker' | 'tab' | 'heat' | 'cables' | 'notice'>>) => void;
   setRack: (rackId: string) => void;
   addShelf: () => void;
+  addGap: () => void;
   removeSlot: (uid: string) => void;
   moveSlot: (uid: string, dir: 1 | -1) => void;
   addDevice: (deviceId: string, slotUid?: string) => void;
@@ -63,7 +64,7 @@ interface State extends Build {
   reset: () => void;
 }
 
-const KEY = 'minirack-lab:v3';
+const KEY = 'minirack-lab:v4';
 const STARS_KEY = 'minirack-lab:estrellas';
 let seq = 0;
 const uid = () => `x${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -72,17 +73,19 @@ const place = (deviceId: string, plugged = true): Placed => ({
   uid: uid(),
   deviceId,
   overrideW: null,
-  plugged,
+  // Lo que se alimenta por USB no ocupa enchufe.
+  plugged: plugged && !deviceById(deviceId)?.busPowered,
   parts: (deviceById(deviceId)?.defaultParts ?? []).map((p) => ({ ...p })),
 });
 
-/** Montaje de ejemplo: los equipos del homelab, sin ningún dato de red. */
+/** Montaje de ejemplo: el rack del homelab tal como está atornillado (U7 vacía), sin ningún dato de red. */
 const example = (): Build => ({
   rackId: 'tecmojo-9u',
   slots: [
     { uid: uid(), kind: 'floor', item: place('nas-n2') },
     { uid: uid(), kind: 'shelf', items: [place('dell-3050-micro')] },
-    { uid: uid(), kind: 'shelf', items: [place('rpi-3b-plus')] },
+    { uid: uid(), kind: 'gap' },
+    { uid: uid(), kind: 'shelf', items: [place('rpi-3b-plus-caja'), place('intenso-1tb'), place('vemont-hub-4')] },
     { uid: uid(), kind: 'shelf', items: [place('tl-sg105s')] },
   ],
   on: true,
@@ -96,10 +99,11 @@ const example = (): Build => ({
   outlets: 6,
 });
 
-const devicesOf = (s: Slot): Device[] => (s.kind === 'floor' ? [s.item] : s.items).map((p) => deviceById(p.deviceId)!).filter(Boolean);
-const unitsOf = (s: Slot) => (s.kind === 'floor' ? unitsForMm(devicesOf(s)[0].dims.h) : shelfUnits(devicesOf(s)));
+const placedIn = (s: Slot): Placed[] => (s.kind === 'gap' ? [] : s.kind === 'floor' ? [s.item] : s.items);
+const devicesOf = (s: Slot): Device[] => placedIn(s).map((p) => deviceById(p.deviceId)!).filter(Boolean);
+const unitsOf = (s: Slot) => (s.kind === 'gap' ? 1 : s.kind === 'floor' ? unitsForMm(devicesOf(s)[0].dims.h) : shelfUnits(devicesOf(s)));
 const usedU = (slots: Slot[]) => slots.reduce((a, s) => a + unitsOf(s), 0);
-const allPlaced = (slots: Slot[]) => slots.flatMap((s) => (s.kind === 'floor' ? [s.item] : s.items));
+const allPlaced = (slots: Slot[]) => slots.flatMap(placedIn);
 
 function validPlaced(p: Placed | undefined): p is Placed {
   return !!p && !!deviceById(p.deviceId) && Array.isArray(p.parts) && p.parts.every((x) => partById(x.partId));
@@ -112,7 +116,7 @@ function load(): Build {
     if (!raw) return fallback;
     const saved = JSON.parse(raw) as Partial<Build>;
     if (!Array.isArray(saved.slots)) return fallback;
-    const slots = saved.slots.filter((s) => (s.kind === 'floor' ? validPlaced(s.item) : s.kind === 'shelf' && Array.isArray(s.items) && s.items.every(validPlaced)));
+    const slots = saved.slots.filter((s) => s.kind === 'gap' || (s.kind === 'floor' ? validPlaced(s.item) : s.kind === 'shelf' && Array.isArray(s.items) && s.items.every(validPlaced)));
     return { ...fallback, ...saved, slots, rackId: rackById(saved.rackId ?? '').id };
   } catch {
     return fallback;
@@ -128,7 +132,7 @@ function loadStars(): Record<string, number> {
 }
 
 const mapPlaced = (slots: Slot[], id: string, fn: (p: Placed) => Placed): Slot[] =>
-  slots.map((s) => (s.kind === 'floor' ? (s.item.uid === id ? { ...s, item: fn(s.item) } : s) : { ...s, items: s.items.map((p) => (p.uid === id ? fn(p) : p)) }));
+  slots.map((s) => (s.kind === 'gap' ? s : s.kind === 'floor' ? (s.item.uid === id ? { ...s, item: fn(s.item) } : s) : { ...s, items: s.items.map((p) => (p.uid === id ? fn(p) : p)) }));
 
 export const useStore = create<State>((set, get) => ({
   ...load(),
@@ -153,6 +157,11 @@ export const useStore = create<State>((set, get) => ({
     if (usedU(slots) + 1 > rack.u) return set({ notice: 'No queda ninguna U libre para otra bandeja.' });
     set({ slots: [...slots, { uid: uid(), kind: 'shelf', items: [] }], notice: null });
   },
+  addGap: () => {
+    const { slots, rackId } = get();
+    if (usedU(slots) + 1 > rackById(rackId).u) return set({ notice: 'No queda ninguna U libre.' });
+    set({ slots: [...slots, { uid: uid(), kind: 'gap' }], notice: null });
+  },
   removeSlot: (id) => set((s) => ({ slots: s.slots.filter((x) => x.uid !== id), selected: null, notice: null })),
   moveSlot: (id, dir) =>
     set((s) => {
@@ -171,7 +180,7 @@ export const useStore = create<State>((set, get) => ({
     const rack = rackById(rackId);
     const plugged = allPlaced(slots).filter((p) => p.plugged).length < outlets;
     const p = place(deviceId, plugged);
-    const plugNote = plugged ? null : `${d.name} queda sin enchufar: la regleta no tiene más enchufes.`;
+    const plugNote = plugged || d.busPowered ? null : `${d.name} queda sin enchufar: la regleta no tiene más enchufes.`;
     if (d.mount === 'floor') {
       if (slots.some((s) => s.kind === 'floor')) return set({ notice: 'En la base del rack solo cabe un equipo.' });
       if (usedU(slots) + unitsForMm(d.dims.h) > rack.u) return set({ notice: `${d.name} ocupa ${unitsForMm(d.dims.h)}U y quedan ${rack.u - usedU(slots)}U libres.` });
@@ -194,7 +203,7 @@ export const useStore = create<State>((set, get) => ({
   togglePlug: (id) => {
     const { slots, outlets } = get();
     const p = allPlaced(slots).find((x) => x.uid === id);
-    if (!p) return;
+    if (!p || deviceById(p.deviceId)?.busPowered) return;
     if (!p.plugged && allPlaced(slots).filter((x) => x.plugged).length >= outlets) return set({ notice: `La regleta tiene ${outlets} enchufes y están todos ocupados.` });
     set({ slots: mapPlaced(slots, id, (x) => ({ ...x, plugged: !x.plugged })), notice: null });
   },

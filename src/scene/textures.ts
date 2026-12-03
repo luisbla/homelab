@@ -235,3 +235,70 @@ export const wood = () => {
   t.repeat.set(2, 2);
   return t;
 };
+
+/** Trasera del switch: LED de alimentación, selector deslizante y conector de corriente. */
+export const switchRear = () =>
+  make('switch-rear', 1024, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#34373d');
+    g.addColorStop(1, '#1d1f23');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#9aa0a9';
+    ctx.font = '500 24px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Off      On', 600, 96);
+    ctx.fillText('Loop Prevention', 600, 206);
+    ctx.fillText('5V ⎓ 0.6A', 850, 70);
+    ctx.fillStyle = '#0a0b0c';
+    ctx.fillRect(552, 116, 96, 40);
+    ctx.fillStyle = '#c9ccd1';
+    ctx.fillRect(556, 120, 40, 32);
+    ctx.beginPath();
+    ctx.arc(850, 140, 40, 0, Math.PI * 2);
+    ctx.fillStyle = '#060607';
+    ctx.fill();
+    ctx.strokeStyle = '#5a5e66';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(850, 140, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#b9bcc2';
+    ctx.fill();
+  });
+
+/** Tapa con relieve de rombos del disco externo. */
+export const diamond = () => {
+  const t = make('diamond', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#1a1b1e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.lineWidth = 5;
+    for (let i = -h; i < w + h; i += 32) {
+      ctx.strokeStyle = '#2a2c31';
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + h, h);
+      ctx.stroke();
+      ctx.strokeStyle = '#111214';
+      ctx.beginPath();
+      ctx.moveTo(i + h, 0);
+      ctx.lineTo(i, h);
+      ctx.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 5);
+  return t;
+};
+
+/** Tapa ranurada de una caja de plástico para SBC. */
+export const ventLid = () =>
+  make('vent-lid', 512, 768, (ctx, w, h) => {
+    ctx.fillStyle = '#1b1c1f';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#050506';
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 2; c++) ctx.fillRect(70 + c * 200, 90 + r * 44, 170, 16);
+    ctx.strokeStyle = '#2c2e33';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(24, 24, w - 48, h - 48);
+  });

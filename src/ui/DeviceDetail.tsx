@@ -66,7 +66,7 @@ function PartsEditor({ r, bays }: { r: DeviceResult; bays: Bays }) {
 
 export function DeviceDetail({ r }: { r: DeviceResult }) {
   const s = useStore();
-  const placed = s.slots.flatMap((x) => (x.kind === 'floor' ? [x.item] : x.items)).find((p) => p.uid === r.uid);
+  const placed = s.slots.flatMap((x) => (x.kind === 'gap' ? [] : x.kind === 'floor' ? [x.item] : x.items)).find((p) => p.uid === r.uid);
   const d = r.device;
   return (
     <div className="detail">
@@ -80,7 +80,7 @@ export function DeviceDetail({ r }: { r: DeviceResult }) {
         </span>
         <span>entra a {nf(r.inletC)} °C</span>
         <span className={`chip chip-${r.thermal}`}>{THERMAL_TEXT[r.thermal]}</span>
-        {!r.plugged && <span className="chip chip-justo">sin enchufar</span>}
+        {d.busPowered ? <span className="chip chip-sin-limite">se alimenta por USB</span> : !r.plugged && <span className="chip chip-justo">sin enchufar</span>}
       </div>
       <p>
         {nf(d.dims.w)} × {nf(d.dims.h)} × {nf(d.dims.d)} mm (ancho × alto × fondo).{d.maxAmbientC != null && ` Ambiente máximo: ${d.maxAmbientC} °C.`}
@@ -108,7 +108,7 @@ export function DeviceDetail({ r }: { r: DeviceResult }) {
         />
       </label>
       <div className="slot-actions">
-        <button onClick={() => s.togglePlug(r.uid)}>{r.plugged ? 'Desenchufar' : 'Enchufar'}</button>
+        {!d.busPowered && <button onClick={() => s.togglePlug(r.uid)}>{r.plugged ? 'Desenchufar' : 'Enchufar'}</button>}
         <button className="danger" onClick={() => s.removeDevice(r.uid)}>
           Quitar equipo
         </button>

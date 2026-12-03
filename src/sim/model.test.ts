@@ -150,6 +150,21 @@ describe('montaje', () => {
     expect(r.devices[0].overhangMm).toBe(24);
     expect(r.totalIsPartial).toBe(true);
   });
+  it('el rack de ejemplo: NAS en 1–5U, Dell en la 6, la 7 vacía, tres cosas en la 8 y el switch en la 9', () => {
+    const r = simulate(
+      base({
+        rack: rackById('tecmojo-9u'),
+        slots: [floor(put('nas-n2')), shelf(put('dell-3050-micro')), { uid: 'g', kind: 'gap' }, shelf(put('rpi-3b-plus-caja'), put('intenso-1tb', { plugged: false }), put('vemont-hub-4')), shelf(put('tl-sg105s'))],
+      }),
+    );
+    expect(r.slots.map((s) => [s.uStart + 1, s.u])).toEqual([[1, 5], [6, 1], [7, 1], [8, 1], [9, 1]]);
+    expect(r.usedU).toBe(9);
+    expect(r.slots[3].widthMm).toBe(62 + 78 + 43 + 10);
+    expect(r.slots[3].fit).toBe('ok');
+    expect(r.outletsUsed).toBe(5); // el disco va por USB, no ocupa enchufe
+    expect(r.devices.find((d) => d.device.id === 'intenso-1tb')!.live).toBe(true);
+    expect(r.warnings.some((w) => /no está enchufado/.test(w.text))).toBe(false);
+  });
   it('un equipo sin enchufar avisa y no cuenta como encendido', () => {
     const r = simulate(base({ slots: [shelf(put('tl-sg105s', { plugged: false }))] }));
     expect(r.devices[0].live).toBe(false);

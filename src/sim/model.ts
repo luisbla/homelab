@@ -57,7 +57,7 @@ export interface PlacedInput {
   parts: PartInput[];
 }
 
-export type SlotInput = { uid: string; kind: 'shelf'; items: PlacedInput[] } | { uid: string; kind: 'floor'; item: PlacedInput };
+export type SlotInput = { uid: string; kind: 'shelf'; items: PlacedInput[] } | { uid: string; kind: 'floor'; item: PlacedInput } | { uid: string; kind: 'gap' };
 
 export interface SimInput {
   rack: Rack;
@@ -104,7 +104,7 @@ export interface DeviceResult {
 
 export interface SlotResult {
   uid: string;
-  kind: 'shelf' | 'floor';
+  kind: 'shelf' | 'floor' | 'gap';
   uStart: number;
   u: number;
   widthMm: number;
@@ -150,7 +150,10 @@ export const shelfUnits = (devices: Device[]) => (devices.length ? unitsForMm(Ma
 
 export const shelfWidthMm = (devices: Device[]) => devices.reduce((a, d) => a + d.dims.w, 0) + MODEL.shelfGapMm * Math.max(0, devices.length - 1);
 
-export const slotUnits = (s: SlotInput) => (s.kind === 'floor' ? unitsForMm(s.item.device.dims.h) : shelfUnits(s.items.map((i) => i.device)));
+export const slotUnits = (s: SlotInput) => (s.kind === 'gap' ? 1 : s.kind === 'floor' ? unitsForMm(s.item.device.dims.h) : shelfUnits(s.items.map((i) => i.device)));
+
+/** Encendido de verdad: rack encendido y con corriente (enchufado, o alimentado por USB). */
+export const isLive = (p: PlacedInput, on: boolean) => on && (p.plugged || !!p.device.busPowered);
 
 export const usedUnits = (slots: SlotInput[]) => slots.reduce((a, s) => a + slotUnits(s), 0);
 
@@ -162,7 +165,7 @@ export function fitOf(widthMm: number, rack: Rack): Fit {
 
 export function devicePower(p: PlacedInput, load: number, on: boolean): { w: number; kind: ShownPowerKind } {
   const d = p.device;
-  if (!on || !p.plugged) return { w: 0, kind: p.overrideW != null ? 'tuyo' : d.power.idleKind };
+  if (!isLive(p, on)) return { w: 0, kind: p.overrideW != null ? 'tuyo' : d.power.idleKind };
   if (p.overrideW != null) return { w: p.overrideW, kind: 'tuyo' };
   const l = clamp(load, 0, 1);
   let w = d.power.idleW + (d.power.maxW - d.power.idleW) * l;
@@ -178,7 +181,7 @@ export function sumDb(levels: number[]): number {
 }
 
 export function deviceNoise(p: PlacedInput, load: number, on: boolean): number | null {
-  if (!on || !p.plugged) return 0;
+  if (!isLive(p, on)) return 0;
   const { noise } = p.device;
   const l = clamp(load, 0, 1);
   let base: number | null;
@@ -215,7 +218,7 @@ export function conductance(rackU: number, flowM3h: number): number {
 export const autoPwmFor = (exhaustC: number) =>
   RACK_FAN.minPwm + (100 - RACK_FAN.minPwm) * clamp((exhaustC - MODEL.autoMinC) / (MODEL.autoMaxC - MODEL.autoMinC), 0, 1);
 
-const placedOf = (s: SlotInput) => (s.kind === 'floor' ? [s.item] : s.items);
+const placedOf = (s: SlotInput) => (s.kind === 'gap' ? [] : s.kind === 'floor' ? [s.item] : s.items);
 
 export function simulate(input: SimInput): SimResult {
   const { rack, slots, on, load, ambientC } = input;
@@ -261,7 +264,7 @@ export function simulate(input: SimInput): SimResult {
     const placed = placedOf(s);
     const u = slotUnits(s);
     const inletC = ambientC + below / G; // el aire llega ya calentado por lo que hay debajo
-    const widthMm = s.kind === 'floor' ? s.item.device.dims.w : shelfWidthMm(s.items.map((i) => i.device));
+    const widthMm = shelfWidthMm(placed.map((p) => p.device));
     const fit = placed.length ? fitOf(widthMm, rack) : 'ok';
     if (s.kind === 'shelf') price(SHELF.name, SHELF.price);
     let x = -widthMm / 2;
@@ -279,9 +282,10 @@ export function simulate(input: SimInput): SimResult {
       price(d.name, d.price);
       for (const x of p.parts) if (!x.included) price(x.part.name, x.part.price);
 
-      if (!p.plugged) warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} no está enchufado.` });
-      if (on && p.plugged && thermal === 'fuera') warnings.push({ level: 'bad', uid: p.uid, text: `${d.name} respira aire a ${es(inletC, 1)} °C y su límite es ${d.maxAmbientC} °C.` });
-      if (on && p.plugged && thermal === 'justo') warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} está a menos de ${MODEL.warnMarginK} K de su límite de ${d.maxAmbientC} °C.` });
+      const live = isLive(p, on);
+      if (!p.plugged && !d.busPowered) warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} no está enchufado.` });
+      if (live && thermal === 'fuera') warnings.push({ level: 'bad', uid: p.uid, text: `${d.name} respira aire a ${es(inletC, 1)} °C y su límite es ${d.maxAmbientC} °C.` });
+      if (live && thermal === 'justo') warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} está a menos de ${MODEL.warnMarginK} K de su límite de ${d.maxAmbientC} °C.` });
       if (overhangMm > 0) warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} sobresale ${es(overhangMm)} mm por detrás.` });
       if (d.bays?.ram && ramGb > d.bays.ram.maxGb) warnings.push({ level: 'bad', uid: p.uid, text: `${d.name} admite ${d.bays.ram.maxGb} GB de RAM y lleva ${ramGb} GB.` });
       if (d.bays?.sataFree != null && storage.length > d.bays.sataFree) warnings.push({ level: 'warn', uid: p.uid, text: d.bays.sataNote ?? `${d.name} no tiene SATA para tantos discos.` });
@@ -291,7 +295,7 @@ export function simulate(input: SimInput): SimResult {
         uid: p.uid,
         device: d,
         slotUid: s.uid,
-        live: on && p.plugged,
+        live,
         plugged: p.plugged,
         powerW: pw.w,
         powerKind: pw.kind,
@@ -330,7 +334,7 @@ export function simulate(input: SimInput): SimResult {
     noiseMissing: devices.filter((d) => d.live && d.noiseDb == null).map((d) => d.device.name),
     warnings,
     cost: { eur, missing },
-    outletsUsed: all.filter((p) => p.plugged).length,
+    outletsUsed: all.filter((p) => p.plugged && !p.device.busPowered).length,
   };
 }
 

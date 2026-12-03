@@ -16,7 +16,7 @@ export function useSim() {
   const s = useStore();
   return useMemo(() => {
     const rack = rackById(s.rackId);
-    const slots: SlotInput[] = s.slots.map((x) => (x.kind === 'floor' ? { uid: x.uid, kind: 'floor', item: toInput(x.item) } : { uid: x.uid, kind: 'shelf', items: x.items.map(toInput) }));
+    const slots: SlotInput[] = s.slots.map((x) => (x.kind === 'gap' ? { uid: x.uid, kind: 'gap' } : x.kind === 'floor' ? { uid: x.uid, kind: 'floor', item: toInput(x.item) } : { uid: x.uid, kind: 'shelf', items: x.items.map(toInput) }));
     const result = simulate({ rack, slots, on: s.on, load: s.load, ambientC: s.ambientC, fanCount: s.fanCount, fanMode: s.fanMode, fanPwm: s.fanPwm });
     return { rack, result };
   }, [s.rackId, s.slots, s.on, s.load, s.ambientC, s.fanCount, s.fanMode, s.fanPwm]);

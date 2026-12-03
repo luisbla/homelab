@@ -39,6 +39,29 @@ export function Frame({ rack }: { rack: Rack }) {
       <RoundedBox args={[W + 0.04, 0.12, D + 0.04]} radius={0.03} smoothness={3} position={[0, -0.1, 0]}>
         <meshStandardMaterial {...COAT} />
       </RoundedBox>
+      {rack.id.startsWith('tecmojo') && (
+        <group>
+          {/* frontal superior liso (sin logotipo) */}
+          <mesh position={[0, H + 0.34, D / 2 - 0.02]}>
+            <boxGeometry args={[W + 0.04, 0.44, 0.04]} />
+            <meshStandardMaterial {...COAT} />
+          </mesh>
+          {/* asas */}
+          {[-1, 1].map((sx) => (
+            <mesh key={sx} position={[sx * (W / 2 - 0.22), H + 0.12, -0.15]} rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[0.36, 0.035, 10, 28, Math.PI]} />
+              <meshStandardMaterial {...COAT} />
+            </mesh>
+          ))}
+          {/* paneles laterales ahumados */}
+          {[-1, 1].map((sx) => (
+            <mesh key={sx} position={[sx * (W / 2 + 0.006), H / 2, 0]}>
+              <boxGeometry args={[0.012, H - 0.1, D - POST * 2 - 0.04]} />
+              <meshStandardMaterial color="#5d6570" transparent opacity={0.22} roughness={0.15} metalness={0.2} depthWrite={false} />
+            </mesh>
+          ))}
+        </group>
+      )}
       {xs.flatMap((x) =>
         zs.map((z) => (
           <mesh key={`f${x}${z}`} position={[x, -0.19, z]}>
