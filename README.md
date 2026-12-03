@@ -1,10 +1,19 @@
 # Minirack Lab
 
-Simulador de racks de 10″: monta un rack con piezas reales y mira consumo, temperatura del aire, ventiladores y ruido.
+Simulador de racks de 10″: monta un rack con piezas reales, enchúfalo y mira consumo, temperatura del aire, ventiladores, ruido y coste.
 
-- **Datos**: `src/data/` — cada equipo lleva sus fuentes (ficha o medición publicada). Lo que no está verificado no entra.
-- **Modelo**: `src/sim/model.ts` — funciones puras con tests (`npm test`). Los supuestos están en `MODEL` y se muestran en la página.
-- **3D**: `src/scene/` (React Three Fiber). **Interfaz**: `src/ui/`. **Estado**: `src/store.ts` (zustand, se guarda en el navegador).
+- **Montaje en dos niveles**: bandejas en las U y equipos lado a lado sobre cada bandeja; el NAS apoya en la base.
+- **Regleta y cables**: un equipo sin enchufar no arranca y sale como aviso.
+- **Componentes**: RAM y discos por equipo, con sus ranuras y límites.
+- **Telemetría**: series de los últimos 60 s y cuatro niveles de carga.
+- **Precios y retos**: coste del montaje y cinco retos con presupuesto y estrellas.
+
+## Dónde está cada cosa
+
+- `src/data/` — catálogo (equipos, componentes, racks, retos). Cada dato lleva su fuente; cada precio, tienda y enlace. `PRICE_DATE` en `catalog.ts` es el día en que se miraron: al actualizar precios, cambia también esa fecha.
+- `src/sim/model.ts` — funciones puras con tests (`npm test`). Los supuestos están en `MODEL` y se enseñan en la página.
+- `src/scene/` — 3D con React Three Fiber; geometría y texturas por código, sin fotos ni logotipos.
+- `src/ui/` — paneles. `src/store.ts` — estado (zustand, se guarda en el navegador).
 
 ## Desarrollo
 
@@ -17,12 +26,8 @@ npm run build    # genera dist/
 
 ## Publicar en GitHub Pages
 
-1. Crea un repositorio **público** en GitHub y sube este proyecto a la rama `main`.
-2. En el repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. Cada push a `main` ejecuta `.github/workflows/deploy.yml` (tests, build y despliegue).
-
-El build usa rutas relativas (`base: './'`), así que funciona en `https://<usuario>.github.io/<repo>/` sin tocar nada.
+En el repo: **Settings → Pages → Source: GitHub Actions**. Cada push a `main` ejecuta `.github/workflows/deploy.yml` (tests, build y despliegue). El build usa rutas relativas, así que funciona en `https://<usuario>.github.io/<repo>/`.
 
 ## Añadir un equipo
 
-Añade una entrada en `src/data/catalog.ts` con medidas, consumo, ruido y al menos una fuente con URL. Si una cifra no tiene fuente, déjala en `null` o márcala como `parcial` / `cota`: la interfaz ya sabe enseñarlo.
+Una entrada en `src/data/catalog.ts` con medidas, consumo, ruido, precio y al menos una fuente con URL. Si una cifra no tiene fuente, déjala en `null` o márcala como `parcial` / `cota`: la interfaz ya sabe enseñarlo. Para verlo en 3D con forma propia, añade su componente en `src/scene/Devices.tsx`; si no, se dibuja como mini PC genérico.

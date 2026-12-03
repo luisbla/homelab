@@ -206,3 +206,32 @@ export const rail = (u: number) => {
   t.repeat.set(1, u);
   return t;
 };
+
+/** Tablero de madera clara para la mesa: lamas con veta, generadas con un pseudoaleatorio fijo. */
+export const wood = () => {
+  const t = make('wood', 1024, 1024, (ctx, w, h) => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const planks = 6;
+    for (let i = 0; i < planks; i++) {
+      const y = (i * h) / planks;
+      const tone = 168 + Math.floor(rnd() * 22);
+      ctx.fillStyle = `rgb(${tone + 22},${tone - 8},${tone - 58})`;
+      ctx.fillRect(0, y, w, h / planks);
+      for (let k = 0; k < 70; k++) {
+        const gy = y + rnd() * (h / planks);
+        ctx.strokeStyle = `rgba(92,62,30,${0.04 + rnd() * 0.1})`;
+        ctx.lineWidth = 1 + rnd() * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.bezierCurveTo(w * 0.3, gy + (rnd() - 0.5) * 14, w * 0.7, gy + (rnd() - 0.5) * 14, w, gy + (rnd() - 0.5) * 8);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(60,38,16,0.5)';
+      ctx.fillRect(0, y, w, 2);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 2);
+  return t;
+};

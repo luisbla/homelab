@@ -1,5 +1,5 @@
-import type { Device, PowerKind, Rack } from '../data/types';
-import { RACK_FAN } from '../data/catalog';
+import type { Device, Part, PowerKind, Rack } from '../data/types';
+import { RACK_FAN, SHELF } from '../data/catalog';
 
 /** 1U = 1,75 pulgadas. */
 export const U_MM = 44.45;
@@ -22,23 +22,47 @@ export const MODEL = {
   autoMaxC: 40,
   /** Margen bajo el límite del fabricante a partir del cual se avisa, K. */
   warnMarginK: 5,
-  /** Exceso de ancho que todavía entra forzando los raíles, mm. */
+  /** Exceso de ancho o de alto que todavía entra forzando, mm. */
   pressFitMm: 1,
+  /** Grosor de la chapa de la bandeja, mm. */
+  shelfMm: 2,
+  /** Hueco entre equipos que comparten bandeja, mm. */
+  shelfGapMm: 5,
+  /** Inercia térmica con la que la gráfica se acerca al régimen, s. */
+  thermalTauS: 12,
 };
 
+/** Niveles de carga. Los porcentajes son un supuesto: interpolan entre reposo y máximo. */
+export const LOADS = [
+  { id: 'idle', label: 'Reposo', hint: 'Arrancado y sin hacer nada', v: 0 },
+  { id: 'light', label: 'Ligero', hint: 'DNS, contenedores pequeños', v: 0.25 },
+  { id: 'heavy', label: 'Intenso', hint: 'Transcodificar, copias, compilar', v: 0.6 },
+  { id: 'stress', label: 'Al límite', hint: 'Todo al 100 %', v: 1 },
+] as const;
+
 export type FanMode = 'auto' | 'manual';
+
+export interface PartInput {
+  part: Part;
+  /** true = ya va en el precio del equipo. */
+  included: boolean;
+}
 
 export interface PlacedInput {
   uid: string;
   device: Device;
   /** Consumo medido por el usuario, W. Sustituye al dato de catálogo. */
   overrideW: number | null;
+  plugged: boolean;
+  parts: PartInput[];
 }
+
+export type SlotInput = { uid: string; kind: 'shelf'; items: PlacedInput[] } | { uid: string; kind: 'floor'; item: PlacedInput };
 
 export interface SimInput {
   rack: Rack;
   /** De abajo arriba. */
-  placed: PlacedInput[];
+  slots: SlotInput[];
   on: boolean;
   /** 0 = reposo, 1 = plena carga. */
   load: number;
@@ -50,19 +74,43 @@ export interface SimInput {
 
 export type ThermalStatus = 'ok' | 'justo' | 'fuera' | 'sin-limite';
 export type ShownPowerKind = PowerKind | 'tuyo';
+export type Fit = 'ok' | 'presion' | 'no' | 'desconocido';
+
+export interface Warning {
+  level: 'warn' | 'bad';
+  text: string;
+  uid?: string;
+}
 
 export interface DeviceResult {
   uid: string;
   device: Device;
-  uStart: number;
-  u: number;
+  slotUid: string;
+  /** Encendido de verdad: rack encendido y equipo enchufado. */
+  live: boolean;
+  plugged: boolean;
   powerW: number;
   powerKind: ShownPowerKind;
   inletC: number;
   thermal: ThermalStatus;
   noiseDb: number | null;
-  widthFit: 'ok' | 'presion' | 'no' | 'desconocido';
   overhangMm: number;
+  ramGb: number;
+  storageGb: number;
+  /** Centro del equipo respecto al eje del rack, mm. */
+  xMm: number;
+  parts: PartInput[];
+}
+
+export interface SlotResult {
+  uid: string;
+  kind: 'shelf' | 'floor';
+  uStart: number;
+  u: number;
+  widthMm: number;
+  fit: Fit;
+  inletC: number;
+  devices: DeviceResult[];
 }
 
 export interface FanResult {
@@ -75,45 +123,72 @@ export interface FanResult {
 }
 
 export interface SimResult {
+  slots: SlotResult[];
   devices: DeviceResult[];
   usedU: number;
   totalW: number;
-  /** true si algún equipo solo aporta un consumo parcial o una cota. */
   totalIsPartial: boolean;
   totalHasBound: boolean;
   fan: FanResult;
   conductanceWK: number;
   exhaustC: number;
   noiseDb: number;
-  /** Equipos sin cifra de ruido: el total no los incluye. */
   noiseMissing: string[];
+  warnings: Warning[];
+  cost: { eur: number; missing: string[] };
+  outletsUsed: number;
 }
+
+const es = (x: number, digits = 0) => x.toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
-export const unitsFor = (d: Device) => Math.max(1, Math.ceil(d.dims.h / U_MM - 1e-9));
+/** U necesarias para una altura, dando por bueno un exceso de pressFitMm. */
+export const unitsForMm = (mm: number) => Math.max(1, Math.ceil((mm - MODEL.pressFitMm) / U_MM - 1e-9));
 
-export function devicePower(d: Device, load: number, on: boolean, overrideW: number | null): { w: number; kind: ShownPowerKind } {
-  if (!on) return { w: 0, kind: overrideW != null ? 'tuyo' : d.power.idleKind };
-  if (overrideW != null) return { w: overrideW, kind: 'tuyo' };
-  const l = clamp(load, 0, 1);
-  const w = d.power.idleW + (d.power.maxW - d.power.idleW) * l;
-  const kind = l > 0 && d.power.maxKind === 'cota' ? 'cota' : d.power.idleKind;
-  return { w, kind };
+export const shelfUnits = (devices: Device[]) => (devices.length ? unitsForMm(Math.max(...devices.map((d) => d.dims.h)) + MODEL.shelfMm) : 1);
+
+export const shelfWidthMm = (devices: Device[]) => devices.reduce((a, d) => a + d.dims.w, 0) + MODEL.shelfGapMm * Math.max(0, devices.length - 1);
+
+export const slotUnits = (s: SlotInput) => (s.kind === 'floor' ? unitsForMm(s.item.device.dims.h) : shelfUnits(s.items.map((i) => i.device)));
+
+export const usedUnits = (slots: SlotInput[]) => slots.reduce((a, s) => a + slotUnits(s), 0);
+
+export function fitOf(widthMm: number, rack: Rack): Fit {
+  if (rack.innerW == null) return 'desconocido';
+  if (widthMm <= rack.innerW) return 'ok';
+  return widthMm <= rack.innerW + MODEL.pressFitMm ? 'presion' : 'no';
 }
 
-export function deviceNoise(d: Device, load: number, on: boolean): number | null {
-  if (!on || d.noise.fanless) return 0;
-  const { idleDb, loadDb } = d.noise;
-  if (idleDb == null) return null;
-  if (loadDb == null) return load > 0 ? null : idleDb;
-  return idleDb + (loadDb - idleDb) * clamp(load, 0, 1);
+export function devicePower(p: PlacedInput, load: number, on: boolean): { w: number; kind: ShownPowerKind } {
+  const d = p.device;
+  if (!on || !p.plugged) return { w: 0, kind: p.overrideW != null ? 'tuyo' : d.power.idleKind };
+  if (p.overrideW != null) return { w: p.overrideW, kind: 'tuyo' };
+  const l = clamp(load, 0, 1);
+  let w = d.power.idleW + (d.power.maxW - d.power.idleW) * l;
+  if (d.bays?.partsAddPower) for (const { part } of p.parts) if (part.power) w += part.power.idleW + (part.power.activeW - part.power.idleW) * l;
+  const kind = l > 0 && d.power.maxKind === 'cota' ? 'cota' : d.power.idleKind;
+  return { w, kind };
 }
 
 /** Suma de fuentes incoherentes: 10·log10(Σ 10^(L/10)). Las fuentes de 0 dB o menos se ignoran. */
 export function sumDb(levels: number[]): number {
   const s = levels.filter((l) => l > 0).reduce((acc, l) => acc + 10 ** (l / 10), 0);
   return s > 0 ? 10 * Math.log10(s) : 0;
+}
+
+export function deviceNoise(p: PlacedInput, load: number, on: boolean): number | null {
+  if (!on || !p.plugged) return 0;
+  const { noise } = p.device;
+  const l = clamp(load, 0, 1);
+  let base: number | null;
+  if (noise.fanless || noise.partsOnly) base = 0;
+  else if (noise.idleDb == null) base = null;
+  else if (noise.loadDb == null) base = l > 0 ? null : noise.idleDb;
+  else base = noise.idleDb + (noise.loadDb - noise.idleDb) * l;
+  if (base == null) return null;
+  const parts = p.parts.filter((x) => x.part.noise).map((x) => x.part.noise!.idleDb + (x.part.noise!.activeDb - x.part.noise!.idleDb) * l);
+  return sumDb([base, ...parts]);
 }
 
 export function fanAt(pwm: number, count: number): FanResult {
@@ -140,10 +215,13 @@ export function conductance(rackU: number, flowM3h: number): number {
 export const autoPwmFor = (exhaustC: number) =>
   RACK_FAN.minPwm + (100 - RACK_FAN.minPwm) * clamp((exhaustC - MODEL.autoMinC) / (MODEL.autoMaxC - MODEL.autoMinC), 0, 1);
 
+const placedOf = (s: SlotInput) => (s.kind === 'floor' ? [s.item] : s.items);
+
 export function simulate(input: SimInput): SimResult {
-  const { rack, placed, on, load, ambientC } = input;
-  const powers = placed.map((p) => devicePower(p.device, load, on, p.overrideW));
-  const devicesW = powers.reduce((a, p) => a + p.w, 0);
+  const { rack, slots, on, load, ambientC } = input;
+  const all = slots.flatMap(placedOf);
+  const powers = new Map(all.map((p) => [p.uid, devicePower(p, load, on)]));
+  const devicesW = [...powers.values()].reduce((a, p) => a + p.w, 0);
   const fanCount = on ? input.fanCount : 0;
 
   const exhaustAt = (pwm: number) => {
@@ -155,7 +233,7 @@ export function simulate(input: SimInput): SimResult {
   // se resuelve el punto fijo por bisección (la función es monótona).
   let pwm = input.fanPwm;
   if (fanCount > 0 && input.fanMode === 'auto') {
-    let lo = RACK_FAN.minPwm;
+    let lo: number = RACK_FAN.minPwm;
     let hi = 100;
     for (let i = 0; i < 30; i++) {
       const mid = (lo + hi) / 2;
@@ -167,48 +245,92 @@ export function simulate(input: SimInput): SimResult {
   const fan = fanAt(pwm, fanCount);
   const G = conductance(rack.u, fan.flowM3h);
 
+  const warnings: Warning[] = [];
+  const missing: string[] = [];
+  let eur = 0;
+  const price = (name: string, p: { eur: number } | null) => {
+    if (p) eur += p.eur;
+    else if (!missing.includes(name)) missing.push(name);
+  };
+  price(rack.name, rack.price);
+  for (let i = 0; i < input.fanCount; i++) price(RACK_FAN.name, RACK_FAN.price);
+
   let uCursor = 0;
   let below = 0;
-  const devices: DeviceResult[] = placed.map((p, i) => {
-    const d = p.device;
-    const u = unitsFor(d);
+  const slotResults: SlotResult[] = slots.map((s) => {
+    const placed = placedOf(s);
+    const u = slotUnits(s);
     const inletC = ambientC + below / G; // el aire llega ya calentado por lo que hay debajo
-    below += powers[i].w;
-    let thermal: ThermalStatus = 'sin-limite';
-    if (d.maxAmbientC != null) {
-      thermal = inletC > d.maxAmbientC ? 'fuera' : inletC > d.maxAmbientC - MODEL.warnMarginK ? 'justo' : 'ok';
-    }
-    const r: DeviceResult = {
-      uid: p.uid,
-      device: d,
-      uStart: uCursor,
-      u,
-      powerW: powers[i].w,
-      powerKind: powers[i].kind,
-      inletC,
-      thermal,
-      noiseDb: deviceNoise(d, load, on),
-      widthFit: rack.innerW == null ? 'desconocido' : d.dims.w <= rack.innerW ? 'ok' : d.dims.w <= rack.innerW + MODEL.pressFitMm ? 'presion' : 'no',
-      overhangMm: Math.max(0, d.dims.d - rack.ext.d),
-    };
+    const widthMm = s.kind === 'floor' ? s.item.device.dims.w : shelfWidthMm(s.items.map((i) => i.device));
+    const fit = placed.length ? fitOf(widthMm, rack) : 'ok';
+    if (s.kind === 'shelf') price(SHELF.name, SHELF.price);
+    let x = -widthMm / 2;
+    const devices: DeviceResult[] = placed.map((p) => {
+      const d = p.device;
+      const pw = powers.get(p.uid)!;
+      const xMm = x + d.dims.w / 2;
+      x += d.dims.w + MODEL.shelfGapMm;
+      let thermal: ThermalStatus = 'sin-limite';
+      if (d.maxAmbientC != null) thermal = inletC > d.maxAmbientC ? 'fuera' : inletC > d.maxAmbientC - MODEL.warnMarginK ? 'justo' : 'ok';
+      const ramGb = p.parts.filter((x) => x.part.kind === 'ram').reduce((a, x) => a + x.part.gb, 0);
+      const storage = p.parts.filter((x) => x.part.kind === 'storage');
+      const overhangMm = Math.max(0, d.dims.d - rack.ext.d);
+
+      price(d.name, d.price);
+      for (const x of p.parts) if (!x.included) price(x.part.name, x.part.price);
+
+      if (!p.plugged) warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} no está enchufado.` });
+      if (on && p.plugged && thermal === 'fuera') warnings.push({ level: 'bad', uid: p.uid, text: `${d.name} respira aire a ${es(inletC, 1)} °C y su límite es ${d.maxAmbientC} °C.` });
+      if (on && p.plugged && thermal === 'justo') warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} está a menos de ${MODEL.warnMarginK} K de su límite de ${d.maxAmbientC} °C.` });
+      if (overhangMm > 0) warnings.push({ level: 'warn', uid: p.uid, text: `${d.name} sobresale ${es(overhangMm)} mm por detrás.` });
+      if (d.bays?.ram && ramGb > d.bays.ram.maxGb) warnings.push({ level: 'bad', uid: p.uid, text: `${d.name} admite ${d.bays.ram.maxGb} GB de RAM y lleva ${ramGb} GB.` });
+      if (d.bays?.sataFree != null && storage.length > d.bays.sataFree) warnings.push({ level: 'warn', uid: p.uid, text: d.bays.sataNote ?? `${d.name} no tiene SATA para tantos discos.` });
+
+      below += pw.w;
+      return {
+        uid: p.uid,
+        device: d,
+        slotUid: s.uid,
+        live: on && p.plugged,
+        plugged: p.plugged,
+        powerW: pw.w,
+        powerKind: pw.kind,
+        inletC,
+        thermal,
+        noiseDb: deviceNoise(p, load, on),
+        overhangMm,
+        ramGb,
+        storageGb: storage.reduce((a, x) => a + x.part.gb, 0),
+        xMm,
+        parts: p.parts,
+      };
+    });
+    const names = placed.map((p) => p.device.name).join(' + ');
+    if (fit === 'no') warnings.push({ level: 'bad', uid: placed[0]?.uid, text: `${names}: ${es(widthMm, 1)} mm de ancho no caben en los ${rack.innerW} mm entre raíles.` });
+    if (fit === 'presion') warnings.push({ level: 'warn', uid: placed[0]?.uid, text: `${names}: ${es(widthMm, 1)} mm en ${rack.innerW} mm, entra a presión.` });
+    const r: SlotResult = { uid: s.uid, kind: s.kind, uStart: uCursor, u, widthMm, fit, inletC, devices };
     uCursor += u;
     return r;
   });
+  if (uCursor > rack.u) warnings.unshift({ level: 'bad', text: `El montaje ocupa ${uCursor}U y el rack tiene ${rack.u}U.` });
 
+  const devices = slotResults.flatMap((s) => s.devices);
   const totalW = devicesW + fan.powerW;
-  const noiseMissing = devices.filter((d) => on && d.noiseDb == null).map((d) => d.device.name);
-  const levels = devices.map((d) => d.noiseDb ?? 0);
   return {
+    slots: slotResults,
     devices,
     usedU: uCursor,
     totalW,
-    totalIsPartial: on && devices.some((d) => d.powerKind === 'parcial'),
-    totalHasBound: on && devices.some((d) => d.powerKind === 'cota'),
+    totalIsPartial: devices.some((d) => d.live && d.powerKind === 'parcial'),
+    totalHasBound: devices.some((d) => d.live && d.powerKind === 'cota'),
     fan,
     conductanceWK: G,
     exhaustC: ambientC + totalW / G,
-    noiseDb: sumDb([...levels, fan.noiseDb]),
-    noiseMissing,
+    noiseDb: sumDb([...devices.map((d) => d.noiseDb ?? 0), fan.noiseDb]),
+    noiseMissing: devices.filter((d) => d.live && d.noiseDb == null).map((d) => d.device.name),
+    warnings,
+    cost: { eur, missing },
+    outletsUsed: all.filter((p) => p.plugged).length,
   };
 }
 
