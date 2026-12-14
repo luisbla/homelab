@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { DEVICES, PRICE_DATE, deviceById } from '../data/catalog';
 import type { Device, Rack } from '../data/types';
-import { DEVICE_KIND, nf, priceText } from '../format';
+import { DEVICE_KIND, dmy, nf, priceText } from '../format';
 import { fitOf, shelfUnits, shelfWidthMm, unitsForMm, type SimResult } from '../sim/model';
 import { useStore } from '../store';
 
@@ -44,7 +44,7 @@ export function Picker({ rack, result }: { rack: Rack; result: SimResult }) {
             ✕
           </button>
         </div>
-        <p className="modal-sub">Precios vistos en tienda el {PRICE_DATE.split('-').reverse().join('/')}. Cambian: compruébalos antes de comprar.</p>
+        <p className="modal-sub">Precios vistos en tienda el {dmy(PRICE_DATE)}, salvo los que indican otra fecha. Cambian: compruébalos antes de comprar.</p>
         <ul className="cards">
           {list.map((d) => {
             const why = blocked(deviceById(d.id)!, rack, result, slotUid);
@@ -58,7 +58,7 @@ export function Picker({ rack, result }: { rack: Rack; result: SimResult }) {
                   </span>
                   <span className="card-price">
                     {priceText(d.price)}
-                    {d.price && <small> · {d.price.where}</small>}
+                    {d.price && <small> · {d.price.where}{d.price.seen ? `, visto el ${dmy(d.price.seen)}` : ''}</small>}
                   </span>
                   {why && <span className="card-why">{why}</span>}
                 </button>

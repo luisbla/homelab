@@ -13,15 +13,17 @@ export interface Source {
   covers: string;
 }
 
-/** Precio visto en tienda el día PRICE_DATE. */
+/** Precio visto en tienda el día PRICE_DATE, o el día `seen` si se miró en otra fecha. */
 export interface Price {
   eur: number;
   where: string;
   url?: string;
   note?: string;
+  /** AAAA-MM-DD. */
+  seen?: string;
 }
 
-export type DeviceKind = 'minipc' | 'switch' | 'sbc' | 'nas' | 'usb';
+export type DeviceKind = 'minipc' | 'switch' | 'sbc' | 'nas' | 'usb' | 'kvm';
 export type PartForm = 'sodimm' | 'dimm' | '3.5' | '2.5';
 
 export interface Part {
@@ -65,6 +67,9 @@ export interface Device {
   maxAmbientC: number | null;
   /** true = se alimenta por USB de otro equipo: no ocupa enchufe en la regleta. */
   busPowered?: boolean;
+  /** Solo switches: bocas RJ45 y acabado de la carcasa. */
+  ports?: number;
+  finish?: 'dark' | 'silver';
   price: Price | null;
   bays?: Bays;
   /** Componentes con los que llega; van incluidos en el precio del equipo salvo que se indique. */

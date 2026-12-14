@@ -28,6 +28,7 @@ function Links({ sources, price }: { sources: Source[]; price?: Price | null }) 
           ) : (
             <b>{price ? `Precio: ${eur(price.eur)} · ${price.where}` : 'Sin precio comprobado'}</b>
           )}
+          {price?.seen && <span>Visto el {price.seen.split('-').reverse().join('/')}.</span>}
           {price?.note && <span>{price.note}</span>}
         </li>
       )}

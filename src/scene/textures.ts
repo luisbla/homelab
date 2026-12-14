@@ -147,32 +147,76 @@ export const dellFront = () =>
     usbA(ctx, 546, 124, 78, 34, '#3a3c40');
   });
 
-/** Cara de puertos del switch de 5 bocas. */
-export const switchFront = () =>
-  make('switch', 1024, 256, (ctx, w, h) => {
+/** Dónde cae cada boca RJ45 en la textura del frontal (px sobre 1024 de ancho). */
+export function switchPorts(ports: number) {
+  const start = 300;
+  const step = Math.min(136, (1024 - start - 30) / ports);
+  const pw = step * 0.82;
+  return { start, step, pw };
+}
+
+/** Cara de puertos de un switch de sobremesa: modelo a la izquierda y las bocas en fila. */
+export const switchFront = (label = 'TL-SG105S', ports = 5, silver = false) =>
+  make(`switch-${label}-${ports}-${silver}`, 1024, 256, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#2a2d33');
-    g.addColorStop(1, '#17191c');
+    g.addColorStop(0, silver ? '#c9ccd1' : '#2a2d33');
+    g.addColorStop(1, silver ? '#a7abb1' : '#17191c');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#9aa0a9';
+    ctx.fillStyle = silver ? '#3d4148' : '#9aa0a9';
     ctx.font = '600 30px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TL-SG105S', 40, 70);
-    for (let i = 0; i < 5; i++) {
-      const x = 300 + i * 136;
+    ctx.fillText(label, 40, 70);
+    const { start, step, pw } = switchPorts(ports);
+    const ph = 104;
+    for (let i = 0; i < ports; i++) {
+      const x = start + i * step;
       ctx.fillStyle = '#030304';
-      ctx.fillRect(x, 96, 112, 104);
-      ctx.fillRect(x + 34, 74, 44, 26);
-      ctx.strokeStyle = '#4b4f56';
+      ctx.fillRect(x, 96, pw, ph);
+      ctx.fillRect(x + pw * 0.3, 74, pw * 0.4, 26);
+      ctx.strokeStyle = silver ? '#7b8088' : '#4b4f56';
       ctx.lineWidth = 3;
-      ctx.strokeRect(x, 96, 112, 104);
+      ctx.strokeRect(x, 96, pw, ph);
       ctx.fillStyle = '#a8894a';
-      for (let k = 0; k < 8; k++) ctx.fillRect(x + 16 + k * 10.5, 170, 5, 26);
-      ctx.fillStyle = '#7d828a';
+      for (let k = 0; k < 8; k++) ctx.fillRect(x + pw * 0.14 + k * (pw * 0.094), 170, pw * 0.045, 26);
+      ctx.fillStyle = silver ? '#4a4e55' : '#7d828a';
       ctx.font = '500 20px system-ui, sans-serif';
-      ctx.fillText(String(i + 1), x + 50, 226);
+      ctx.fillText(String(i + 1), x + pw * 0.45, 226);
     }
+  });
+
+/** Frontal del Comet: boca RJ45, USB-C y HDMI sobre aluminio claro. */
+export const kvmFront = () =>
+  make('kvm', 512, 160, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#dcdee1');
+    g.addColorStop(1, '#bfc2c7');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // RJ45
+    ctx.fillStyle = '#050506';
+    ctx.fillRect(40, 30, 130, 100);
+    ctx.fillRect(80, 18, 50, 16);
+    ctx.fillStyle = '#a8894a';
+    for (let k = 0; k < 8; k++) ctx.fillRect(56 + k * 13, 104, 6, 22);
+    // USB-C
+    pill(ctx, 215, 62, 90, 34, 17);
+    ctx.fillStyle = '#0a0a0b';
+    ctx.fill();
+    pill(ctx, 232, 74, 56, 10, 5);
+    ctx.fillStyle = '#9fa3a9';
+    ctx.fill();
+    // HDMI
+    ctx.beginPath();
+    ctx.moveTo(340, 56);
+    ctx.lineTo(470, 56);
+    ctx.lineTo(470, 92);
+    ctx.lineTo(455, 106);
+    ctx.lineTo(355, 106);
+    ctx.lineTo(340, 92);
+    ctx.closePath();
+    ctx.fillStyle = '#0a0a0b';
+    ctx.fill();
   });
 
 /** Chapa de bandeja con ranuras (el canal alfa hace los agujeros). */
@@ -237,14 +281,14 @@ export const wood = () => {
 };
 
 /** Trasera del switch: LED de alimentación, selector deslizante y conector de corriente. */
-export const switchRear = () =>
-  make('switch-rear', 1024, 256, (ctx, w, h) => {
+export const switchRear = (silver = false) =>
+  make(`switch-rear-${silver}`, 1024, 256, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#34373d');
-    g.addColorStop(1, '#1d1f23');
+    g.addColorStop(0, silver ? '#c4c7cc' : '#34373d');
+    g.addColorStop(1, silver ? '#a3a7ad' : '#1d1f23');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#9aa0a9';
+    ctx.fillStyle = silver ? '#3d4148' : '#9aa0a9';
     ctx.font = '500 24px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Off      On', 600, 96);

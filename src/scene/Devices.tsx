@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import { dellFront, diamond, nasFront, switchFront, switchRear, ventLid } from './textures';
+import { dellFront, diamond, kvmFront, nasFront, switchFront, switchPorts, switchRear, ventLid } from './textures';
 
 /** Medidas ya en unidades de escena (1 = 100 mm). */
 export interface Size {
@@ -68,24 +68,27 @@ export function Dell({ w, h, d, on }: Size & { on: boolean }) {
   );
 }
 
-/** Switch metálico de 5 bocas. Va con los puertos hacia atrás, como se monta para llevar los cables por detrás. */
-export function Switch({ w, h, d, on }: Size & { on: boolean }) {
-  const map = switchFront();
+/**
+ * Switch metálico de sobremesa. Va con los puertos hacia atrás, como se monta para llevar los cables por detrás.
+ * `links` = bocas con algo enchufado (parpadean); el resto quedan apagadas.
+ */
+export function Switch({ w, h, d, on, label = 'TL-SG105S', ports = 5, silver = false, links = 3 }: Size & { on: boolean; label?: string; ports?: number; silver?: boolean; links?: number }) {
+  const map = switchFront(label, ports, silver);
   const mats = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
   const still = useMemo(reducedMotion, []);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     mats.current.forEach((m, i) => {
       if (!m) return;
-      // Las bocas 4 y 5 quedan sin enlace; el resto parpadea a su ritmo.
-      const link = on && i < 3;
+      const link = on && i < links;
       const lit = link && (still || Math.sin(t * (7 + i * 3.1) + i) > -0.35);
       m.color.set(lit ? '#5cf08a' : '#1a2a20');
     });
   });
   const fw = w - 0.03;
   const fh = h - 0.03;
-  const rear = switchRear();
+  const rear = switchRear(silver);
+  const { start, step, pw } = switchPorts(ports);
   return (
     <group rotation={[0, Math.PI, 0]}>
       <mesh position={[0, 0, -d / 2 - 0.002]} rotation={[0, Math.PI, 0]}>
@@ -97,19 +100,36 @@ export function Switch({ w, h, d, on }: Size & { on: boolean }) {
         <meshBasicMaterial color={on ? '#5cf08a' : '#24272c'} toneMapped={false} />
       </mesh>
       <RoundedBox args={[w, h, d]} radius={0.012} smoothness={3}>
-        <meshStandardMaterial color="#22252a" metalness={0.8} roughness={0.45} />
+        <meshStandardMaterial color={silver ? '#b9bcc1' : '#22252a'} metalness={0.8} roughness={silver ? 0.35 : 0.45} />
       </RoundedBox>
       <mesh position={[0, 0, d / 2 + 0.002]}>
         <planeGeometry args={[fw, fh]} />
         <meshStandardMaterial map={map} metalness={0.5} roughness={0.5} />
       </mesh>
       <Led position={[(60 / 1024 - 0.5) * fw, (0.5 - 150 / 256) * fh, d / 2 + 0.004]} r={0.01} color="#5cf08a" on={on} />
-      {[0, 1, 2, 3, 4].map((i) => (
-        <mesh key={i} position={[((312 + i * 136) / 1024 - 0.5) * fw, (0.5 - 84 / 256) * fh, d / 2 + 0.004]}>
+      {Array.from({ length: ports }, (_, i) => (
+        <mesh key={i} position={[((start + i * step + pw * 0.11) / 1024 - 0.5) * fw, (0.5 - 84 / 256) * fh, d / 2 + 0.004]}>
           <planeGeometry args={[0.016, 0.01]} />
           <meshBasicMaterial ref={(m) => (mats.current[i] = m)} color="#1a2a20" toneMapped={false} />
         </mesh>
       ))}
+    </group>
+  );
+}
+
+/** KVM por IP: cajita de aluminio claro con RJ45, USB-C y HDMI delante y un LED de estado. */
+export function Kvm({ w, h, d, on }: Size & { on: boolean }) {
+  const map = kvmFront();
+  return (
+    <group>
+      <RoundedBox args={[w, h, d]} radius={0.02} smoothness={4}>
+        <meshStandardMaterial color="#cfd2d6" metalness={0.85} roughness={0.32} />
+      </RoundedBox>
+      <mesh position={[0, 0, d / 2 + 0.002]}>
+        <planeGeometry args={[w - 0.04, h - 0.04]} />
+        <meshStandardMaterial map={map} metalness={0.5} roughness={0.45} />
+      </mesh>
+      <Led position={[w / 2 - 0.035, h / 2 - 0.035, d / 2 + 0.004]} r={0.008} color="#4aa3ff" on={on} />
     </group>
   );
 }

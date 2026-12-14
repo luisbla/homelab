@@ -5,7 +5,8 @@ import type { Rack } from '../data/types';
 import { U_MM, type DeviceResult, type SimResult, type SlotResult } from '../sim/model';
 import { useStore } from '../store';
 import { Cables, Desk, PowerStrip, RACK_Y } from './Bench';
-import { Dell, ExternalDisk, Fan, MacMini, Nas, Pi, PiCase, Switch, UsbHub } from './Devices';
+import { deviceById } from '../data/catalog';
+import { Dell, ExternalDisk, Fan, Kvm, MacMini, Nas, Pi, PiCase, Switch, UsbHub } from './Devices';
 import { Frame, POST, S, Shelf } from './Frame';
 
 const COLD = new THREE.Color('#3b82c4');
@@ -18,11 +19,24 @@ function airColor(deltaK: number): THREE.Color {
   return t < 0.5 ? COLD.clone().lerp(WARM, t * 2) : WARM.clone().lerp(HOT, (t - 0.5) * 2);
 }
 
+/** Equipos que llevan cable de red al switch. */
+const NETWORKED = new Set(['minipc', 'sbc', 'nas', 'kvm']);
+
+/** Switch con tantas bocas encendidas como equipos de red hay en el rack, más la subida al router. */
+function SwitchBody({ r, size }: { r: DeviceResult; size: { w: number; h: number; d: number } }) {
+  const d = r.device;
+  const ports = d.ports ?? 5;
+  const links = useStore((s) => s.slots.flatMap((x) => (x.kind === 'gap' ? [] : x.kind === 'floor' ? [x.item] : x.items)).filter((p) => NETWORKED.has(deviceById(p.deviceId)?.kind ?? '')).length + 1);
+  const label = d.id.startsWith('tl-') ? `TL-${d.id.slice(3).toUpperCase()}` : d.name;
+  return <Switch {...size} on={r.live} label={label} ports={ports} silver={d.finish === 'silver'} links={Math.min(links, ports)} />;
+}
+
 function Body({ r }: { r: DeviceResult }) {
   const d = r.device;
   const size = { w: d.dims.w * S, h: d.dims.h * S, d: d.dims.d * S };
   if (d.kind === 'nas') return <Nas {...size} on={r.live} />;
-  if (d.kind === 'switch') return <Switch {...size} on={r.live} />;
+  if (d.kind === 'switch') return <SwitchBody r={r} size={size} />;
+  if (d.kind === 'kvm') return <Kvm {...size} on={r.live} />;
   if (d.kind === 'sbc') return d.id.endsWith('-caja') ? <PiCase {...size} on={r.live} /> : <Pi {...size} on={r.live} />;
   if (d.kind === 'usb') return d.id.startsWith('intenso') ? <ExternalDisk {...size} on={r.live} /> : <UsbHub {...size} on={r.live} />;
   return d.id.startsWith('mac') ? <MacMini {...size} on={r.live} /> : <Dell {...size} on={r.live} />;

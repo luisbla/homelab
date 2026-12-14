@@ -62,7 +62,7 @@ export function Telemetry({ result }: { result: SimResult }) {
             {result.cost.missing.length > 0 && <small>≥ </small>}
             {Math.round(result.cost.eur).toLocaleString('de-DE')} <small>€</small>
           </dd>
-          <p>{result.cost.missing.length > 0 ? `Sin precio: ${result.cost.missing.join(', ')}.` : `Precios del ${PRICE_DATE.split('-').reverse().join('/')}.`}</p>
+          <p>{result.cost.missing.length > 0 ? `Sin precio: ${result.cost.missing.join(', ')}.` : `Precios del ${PRICE_DATE.split('-').reverse().join('/')}; los equipos añadidos después llevan su fecha en el catálogo.`}</p>
         </div>
         <div>
           <dt>Aire a la salida</dt>

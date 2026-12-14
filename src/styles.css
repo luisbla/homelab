@@ -1012,3 +1012,52 @@ input[type='range'] {
     font-size: 28px;
   }
 }
+
+/* Opciones del rack del homelab */
+.scenarios {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.scenario-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.scenario-pick button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.scenario-pick button:hover {
+  border-color: var(--accent);
+}
+.scenario-pick button.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.scenario-pick button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.scenario-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.scenario-note p {
+  margin: 0 0 4px;
+}
+.scenario-cost {
+  color: var(--ink);
+}
+.scenario-cost b {
+  font-family: var(--f-mono);
+}

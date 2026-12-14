@@ -15,6 +15,9 @@ export const KIND_LABEL: Record<string, string> = {
   tuyo: 'tu medición',
 };
 
-export const DEVICE_KIND: Record<string, string> = { minipc: 'Mini PC', switch: 'Switch', sbc: 'Placa (SBC)', nas: 'NAS', usb: 'Accesorio USB' };
+export const DEVICE_KIND: Record<string, string> = { minipc: 'Mini PC', switch: 'Switch', sbc: 'Placa (SBC)', nas: 'NAS', usb: 'Accesorio USB', kvm: 'KVM por IP' };
+
+/** "2026-12-08" → "08/12/2026". */
+export const dmy = (iso: string) => iso.split('-').reverse().join('/');
 
 export const capacity = (gb: number) => (gb >= 1000 ? `${nf(gb / 1000, gb % 1000 ? 1 : 0)} TB` : `${gb} GB`);

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { deviceById, partById } from './data/catalog';
 import { rackById } from './data/racks';
+import { SCENARIOS, scenarioById, type Scenario } from './data/scenarios';
 import type { Device } from './data/types';
 import { fitOf, shelfUnits, shelfWidthMm, unitsForMm, type FanMode } from './sim/model';
 
@@ -33,6 +34,8 @@ interface Build {
   pricePerKwh: number | null;
   /** Enchufes de la regleta. */
   outlets: number;
+  /** Escenario cargado; null en cuanto se toca el montaje. */
+  scenario: string | null;
 }
 
 /** Qué está eligiendo el usuario en el catálogo. */
@@ -61,6 +64,7 @@ interface State extends Build {
   setOverride: (uid: string, w: number | null) => void;
   select: (uid: string | null) => void;
   recordStars: (id: string, stars: number) => void;
+  loadScenario: (id: string) => void;
   reset: () => void;
 }
 
@@ -78,16 +82,14 @@ const place = (deviceId: string, plugged = true): Placed => ({
   parts: (deviceById(deviceId)?.defaultParts ?? []).map((p) => ({ ...p })),
 });
 
+const slotsOf = (sc: Scenario): Slot[] =>
+  sc.slots.map((s): Slot => ('floor' in s ? { uid: uid(), kind: 'floor', item: place(s.floor) } : 'gap' in s ? { uid: uid(), kind: 'gap' } : { uid: uid(), kind: 'shelf', items: s.shelf.map((id) => place(id)) }));
+
 /** Montaje de ejemplo: el rack del homelab tal como está atornillado (U7 vacía), sin ningún dato de red. */
 const example = (): Build => ({
   rackId: 'tecmojo-9u',
-  slots: [
-    { uid: uid(), kind: 'floor', item: place('nas-n2') },
-    { uid: uid(), kind: 'shelf', items: [place('dell-3050-micro')] },
-    { uid: uid(), kind: 'gap' },
-    { uid: uid(), kind: 'shelf', items: [place('rpi-3b-plus-caja'), place('intenso-1tb'), place('vemont-hub-4')] },
-    { uid: uid(), kind: 'shelf', items: [place('tl-sg105s')] },
-  ],
+  slots: slotsOf(SCENARIOS[0]),
+  scenario: SCENARIOS[0].id,
   on: true,
   load: 0,
   ambientC: 24,
@@ -117,7 +119,8 @@ function load(): Build {
     const saved = JSON.parse(raw) as Partial<Build>;
     if (!Array.isArray(saved.slots)) return fallback;
     const slots = saved.slots.filter((s) => s.kind === 'gap' || (s.kind === 'floor' ? validPlaced(s.item) : s.kind === 'shelf' && Array.isArray(s.items) && s.items.every(validPlaced)));
-    return { ...fallback, ...saved, slots, rackId: rackById(saved.rackId ?? '').id };
+    // Montajes guardados antes de que hubiera escenarios: no se sabe de cuál vienen.
+    return { ...fallback, ...saved, slots, rackId: rackById(saved.rackId ?? '').id, scenario: saved.scenario ?? null };
   } catch {
     return fallback;
   }
@@ -155,14 +158,14 @@ export const useStore = create<State>((set, get) => ({
     const { slots, rackId } = get();
     const rack = rackById(rackId);
     if (usedU(slots) + 1 > rack.u) return set({ notice: 'No queda ninguna U libre para otra bandeja.' });
-    set({ slots: [...slots, { uid: uid(), kind: 'shelf', items: [] }], notice: null });
+    set({ slots: [...slots, { uid: uid(), kind: 'shelf', items: [] }], notice: null, scenario: null });
   },
   addGap: () => {
     const { slots, rackId } = get();
     if (usedU(slots) + 1 > rackById(rackId).u) return set({ notice: 'No queda ninguna U libre.' });
-    set({ slots: [...slots, { uid: uid(), kind: 'gap' }], notice: null });
+    set({ slots: [...slots, { uid: uid(), kind: 'gap' }], notice: null, scenario: null });
   },
-  removeSlot: (id) => set((s) => ({ slots: s.slots.filter((x) => x.uid !== id), selected: null, notice: null })),
+  removeSlot: (id) => set((s) => ({ slots: s.slots.filter((x) => x.uid !== id), selected: null, notice: null, scenario: null })),
   moveSlot: (id, dir) =>
     set((s) => {
       const i = s.slots.findIndex((x) => x.uid === id);
@@ -171,7 +174,7 @@ export const useStore = create<State>((set, get) => ({
       if (i < 0 || j < 0 || j >= s.slots.length || s.slots[i].kind === 'floor' || s.slots[j].kind === 'floor') return s;
       const slots = [...s.slots];
       [slots[i], slots[j]] = [slots[j], slots[i]];
-      return { slots };
+      return { slots, scenario: null };
     }),
   addDevice: (deviceId, slotUid) => {
     const d = deviceById(deviceId);
@@ -184,7 +187,7 @@ export const useStore = create<State>((set, get) => ({
     if (d.mount === 'floor') {
       if (slots.some((s) => s.kind === 'floor')) return set({ notice: 'En la base del rack solo cabe un equipo.' });
       if (usedU(slots) + unitsForMm(d.dims.h) > rack.u) return set({ notice: `${d.name} ocupa ${unitsForMm(d.dims.h)}U y quedan ${rack.u - usedU(slots)}U libres.` });
-      return set({ slots: [{ uid: uid(), kind: 'floor', item: p }, ...slots], selected: p.uid, picker: null, notice: plugNote });
+      return set({ slots: [{ uid: uid(), kind: 'floor', item: p }, ...slots], selected: p.uid, picker: null, notice: plugNote, scenario: null });
     }
     const shelf = slots.find((s) => s.uid === slotUid);
     if (!shelf || shelf.kind !== 'shelf') return;
@@ -192,13 +195,14 @@ export const useStore = create<State>((set, get) => ({
     if (fitOf(shelfWidthMm(after), rack) === 'no') return set({ notice: `${d.name} no cabe en esa bandeja: harían falta ${shelfWidthMm(after)} mm y hay ${rack.innerW} mm.` });
     const grow = shelfUnits(after) - unitsOf(shelf);
     if (usedU(slots) + grow > rack.u) return set({ notice: `Con ${d.name} la bandeja pasa a ocupar ${shelfUnits(after)}U y no queda sitio.` });
-    set({ slots: slots.map((s) => (s.uid === slotUid && s.kind === 'shelf' ? { ...s, items: [...s.items, p] } : s)), selected: p.uid, picker: null, notice: plugNote });
+    set({ slots: slots.map((s) => (s.uid === slotUid && s.kind === 'shelf' ? { ...s, items: [...s.items, p] } : s)), selected: p.uid, picker: null, notice: plugNote, scenario: null });
   },
   removeDevice: (id) =>
     set((s) => ({
       slots: s.slots.filter((x) => !(x.kind === 'floor' && x.item.uid === id)).map((x) => (x.kind === 'shelf' ? { ...x, items: x.items.filter((p) => p.uid !== id) } : x)),
       selected: s.selected === id ? null : s.selected,
       notice: null,
+      scenario: null,
     })),
   togglePlug: (id) => {
     const { slots, outlets } = get();
@@ -232,13 +236,19 @@ export const useStore = create<State>((set, get) => ({
       /* sin almacenamiento: las estrellas duran lo que dure la página */
     }
   },
+  loadScenario: (id) => {
+    const sc = scenarioById(id);
+    if (!sc) return;
+    // Los escenarios son del rack del homelab: se cargan siempre sobre el Tecmojo 9U.
+    set({ rackId: 'tecmojo-9u', slots: slotsOf(sc), scenario: sc.id, selected: null, picker: null, notice: null });
+  },
   reset: () => set({ ...example(), selected: null, notice: null, picker: null }),
 }));
 
 useStore.subscribe((s) => {
-  const { rackId, slots, on, load, ambientC, fanCount, fanMode, fanPwm, hoursPerDay, pricePerKwh, outlets } = s;
+  const { rackId, slots, on, load, ambientC, fanCount, fanMode, fanPwm, hoursPerDay, pricePerKwh, outlets, scenario } = s;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ rackId, slots, on, load, ambientC, fanCount, fanMode, fanPwm, hoursPerDay, pricePerKwh, outlets }));
+    localStorage.setItem(KEY, JSON.stringify({ rackId, slots, on, load, ambientC, fanCount, fanMode, fanPwm, hoursPerDay, pricePerKwh, outlets, scenario }));
   } catch {
     /* sin almacenamiento: el simulador funciona igual, solo no recuerda el montaje */
   }

@@ -1,5 +1,7 @@
+import { deviceById } from '../data/catalog';
+import { SCENARIOS, scenarioById } from '../data/scenarios';
 import type { Rack } from '../data/types';
-import { nf, priceText } from '../format';
+import { eur, nf, priceText } from '../format';
 import type { SimResult, SlotResult } from '../sim/model';
 import { useStore } from '../store';
 import { DeviceDetail } from './DeviceDetail';
@@ -57,6 +59,41 @@ function SlotRow({ slot, rack, isTop, isBottom, aboveFloor }: { slot: SlotResult
   );
 }
 
+/** Opciones del rack del homelab ya montadas: cargar una sustituye el montaje actual. */
+function Scenarios() {
+  const current = useStore((s) => s.scenario);
+  const loadScenario = useStore((s) => s.loadScenario);
+  const sc = current ? scenarioById(current) : undefined;
+  const adds = sc ? sc.adds.map((id) => deviceById(id)!) : [];
+  const priced = adds.filter((d) => d.price);
+  const unpriced = adds.filter((d) => !d.price);
+  return (
+    <section className="scenarios" aria-label="Opciones del rack">
+      <div className="scenario-pick" role="radiogroup" aria-label="Opciones del rack del homelab">
+        {SCENARIOS.map((x) => (
+          <button key={x.id} role="radio" aria-checked={current === x.id} className={current === x.id ? 'is-on' : ''} onClick={() => loadScenario(x.id)}>
+            {x.name}
+          </button>
+        ))}
+      </div>
+      {sc ? (
+        <div className="scenario-note">
+          <p>{sc.note}</p>
+          {adds.length > 0 && (
+            <p className="scenario-cost">
+              Habría que comprar: {priced.map((d) => `${d.name.split(' (')[0].split(',')[0]} ${eur(d.price!.eur)}`).join(' + ')}
+              {priced.length > 0 && <b> = {eur(priced.reduce((a, d) => a + d.price!.eur, 0))}</b>}
+              {unpriced.length > 0 && <span> · sin precio: {unpriced.map((d) => d.name.split(' (')[0]).join(', ')}</span>}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="scenario-note">Montaje cambiado a mano. Elige una opción para volver a una de las del homelab.</p>
+      )}
+    </section>
+  );
+}
+
 export function BuildPanel({ rack, result }: { rack: Rack; result: SimResult }) {
   const s = useStore();
   const free = rack.u - result.usedU;
@@ -65,6 +102,7 @@ export function BuildPanel({ rack, result }: { rack: Rack; result: SimResult }) 
   const hasFloor = result.slots.some((x) => x.kind === 'floor');
   return (
     <>
+      <Scenarios />
       <div className="rackcard">
         <div>
           <b>{rack.name}</b>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEVICES, PARTS, deviceById, partById } from '../data/catalog';
 import { CHALLENGES, score } from '../data/challenges';
 import { RACKS, rackById } from '../data/racks';
+import { SCENARIOS } from '../data/scenarios';
 import {
   autoPwmFor,
   conductance,
@@ -164,6 +165,23 @@ describe('montaje', () => {
     expect(r.outletsUsed).toBe(5); // el disco va por USB, no ocupa enchufe
     expect(r.devices.find((d) => d.device.id === 'intenso-1tb')!.live).toBe(true);
     expect(r.warnings.some((w) => /no está enchufado/.test(w.text))).toBe(false);
+  });
+  it('cada opción del homelab cabe en el Tecmojo 9U y no deja nada fuera de ancho', () => {
+    for (const sc of SCENARIOS) {
+      const slots: SlotInput[] = sc.slots.map((s) => ('floor' in s ? floor(put(s.floor)) : 'gap' in s ? { uid: `g${n++}`, kind: 'gap' } : shelf(...s.shelf.map((id) => put(id)))));
+      const r = simulate(base({ rack: rackById('tecmojo-9u'), slots }));
+      expect(r.usedU, sc.id).toBeLessThanOrEqual(9);
+      expect(r.slots.every((x) => x.fit !== 'no'), sc.id).toBe(true);
+      for (const id of sc.adds) expect(deviceById(id), `${sc.id}: ${id}`).toBeDefined();
+    }
+  });
+  it('switch de 5 bocas y Comet caben juntos en una bandeja; el de 8 y el Comet no', () => {
+    const rack = rackById('tecmojo-9u');
+    expect(simulate(base({ rack, slots: [shelf(put('tl-sg105e'), put('gl-comet-poe'))] })).slots[0].fit).toBe('ok');
+    expect(simulate(base({ rack, slots: [shelf(put('tl-sg608e'), put('gl-comet-poe'))] })).slots[0].fit).toBe('no');
+  });
+  it('el Mac mini ocupa 2U: no entra en la U7 libre del rack real', () => {
+    expect(shelfUnits([dev('mac-mini-m4')])).toBe(2);
   });
   it('un equipo sin enchufar avisa y no cuenta como encendido', () => {
     const r = simulate(base({ slots: [shelf(put('tl-sg105s', { plugged: false }))] }));
